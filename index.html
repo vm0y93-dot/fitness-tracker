@@ -843,7 +843,7 @@
       <div class="card">
         <label class="field-label">本次訓練備註 / 身體感受</label>
         <textarea id="active-note" rows="2" placeholder="例：今天精神不錯、高腳杯深蹲最後一組微喘，下次試試 +2.5 或 +5 lb..."></textarea>
-        <button class="btn btn-accent btn-block" style="margin-top:10px; padding:12px;" onclick="finishActiveWorkout()">✅ 完成並儲存此次訓練</button>
+        <button class="btn btn-accent btn-block" id="active-save-btn" style="margin-top:10px; padding:12px;" onclick="finishActiveWorkout()">✅ 完成並儲存此次訓練</button>
       </div>
     </div>
 
@@ -901,7 +901,7 @@
         <div id="cardio-rpe-hint" class="muted" style="margin:-4px 0 10px; padding:6px 10px; background:var(--surface-2); border-radius:8px; font-size:0.8rem;"></div>
         <label class="field-label">備註</label>
         <textarea id="cardio-note" rows="2" placeholder="例：坡度 8% 速度 4.5 km/h"></textarea>
-        <button class="btn btn-accent btn-block" style="margin-top:12px; padding:12px;" onclick="saveCardioWorkout()">✅ 儲存有氧紀錄</button>
+        <button class="btn btn-accent btn-block" id="cardio-save-btn" style="margin-top:12px; padding:12px;" onclick="saveCardioWorkout()">✅ 儲存有氧紀錄</button>
       </div>
     </div>
 
@@ -962,7 +962,7 @@
 
         <label class="field-label">身體感受／控制品質備註</label>
         <textarea id="pilates-note" rows="2" placeholder="例：Knee Stretches 1R 離心變穩；右骨盆在單腳動作略抬"></textarea>
-        <button class="btn btn-accent btn-block" style="margin-top:12px; padding:12px;" onclick="savePilatesWorkout()">✅ 儲存皮拉提斯紀錄</button>
+        <button class="btn btn-accent btn-block" id="pilates-save-btn" style="margin-top:12px; padding:12px;" onclick="savePilatesWorkout()">✅ 儲存皮拉提斯紀錄</button>
       </div>
     </div>
   </section>
@@ -1453,7 +1453,7 @@ function startFreeWorkout() {
 function renderActiveWorkout() {
   const w = state.activeWorkout;
   if (!w) return;
-  document.getElementById('active-title').textContent = w.title;
+  document.getElementById('active-title').textContent = w.editingId ? `${w.title}（修改中）` : w.title;
   document.getElementById('active-date').value = w.date;
   document.getElementById('active-date').onchange = (e) => { w.date = e.target.value; saveState(); };
   document.getElementById('active-note').value = w.note || '';
@@ -1464,6 +1464,8 @@ function renderActiveWorkout() {
   w.exercises.forEach(ex => ex.sets.forEach(s => { totalSets++; if (s.done) doneSets++; }));
   document.getElementById('active-subtitle').textContent = `已完成 ${doneSets} / ${totalSets} 組`;
   document.getElementById('active-volume').textContent = `${fmtNum(toDisplayWeight(calcWorkoutVolumeLb(w)), 0)} ${unitLabel()}`;
+  const saveBtn = document.getElementById('active-save-btn');
+  if (saveBtn) saveBtn.textContent = w.editingId ? '✅ 儲存修改' : '✅ 完成並儲存此次訓練';
 
   const wrap = document.getElementById('active-exercises');
   if (!w.exercises.length) {
@@ -1612,14 +1614,29 @@ function finishActiveWorkout() {
     createdAt: new Date().toISOString()
   };
   // Check PRs
-  const prNames = detectNewPRs(finalized);
-  state.workouts.push(finalized);
+  const prNames = w.editingId ? [] : detectNewPRs(finalized);
+  if (w.editingId) {
+    const idx = state.workouts.findIndex(x => x.id === w.editingId);
+    const { editingId, ...clean } = finalized;
+    clean.id = editingId;
+    clean.updatedAt = new Date().toISOString();
+    if (idx >= 0) {
+      clean.createdAt = state.workouts[idx].createdAt || clean.createdAt;
+      state.workouts[idx] = clean;
+    } else {
+      state.workouts.push(clean);
+    }
+  } else {
+    state.workouts.push(finalized);
+  }
   state.activeWorkout = null;
   state.pendingSync = true;
   stopTimer();
   saveState();
   renderTrainView();
-  if (prNames.length) {
+  if (w.editingId) {
+    showToast('✅ 已更新訓練紀錄！');
+  } else if (prNames.length) {
     showToast(`🎉 已儲存！突破 PR：${prNames.slice(0, 2).join('、')}`);
   } else {
     showToast('✅ 訓練已儲存！辛苦了');
@@ -1734,13 +1751,28 @@ function updateTimerDisplay() {
 }
 
 /* ---------- Cardio Logger ---------- */
-function openCardioLogger() {
+let editingCardioId = null;
+
+function openCardioLogger(existing) {
+  editingCardioId = existing ? existing.id : null;
   document.getElementById('train-home').style.display = 'none';
+  document.getElementById('train-active').style.display = 'none';
+  document.getElementById('train-pilates').style.display = 'none';
   document.getElementById('train-cardio').style.display = 'block';
-  document.getElementById('cardio-date').value = todayStr();
+  document.getElementById('cardio-date').value = existing ? existing.date : todayStr();
+  document.getElementById('cardio-type').value = existing ? (existing.cardioType || '坡度快走') : '坡度快走';
+  document.getElementById('cardio-duration').value = existing ? (existing.durationMin || 30) : 30;
+  document.getElementById('cardio-distance').value = existing && existing.distanceKm ? existing.distanceKm : '';
+  document.getElementById('cardio-hr').value = existing && existing.avgHr ? existing.avgHr : '';
+  document.getElementById('cardio-cal').value = existing && existing.calories ? existing.calories : '';
+  document.getElementById('cardio-rpe').value = existing && existing.rpe ? existing.rpe : 6;
+  document.getElementById('cardio-note').value = existing ? (existing.note || '') : '';
+  const btn = document.getElementById('cardio-save-btn');
+  if (btn) btn.textContent = editingCardioId ? '✅ 儲存有氧修改' : '✅ 儲存有氧紀錄';
   updateCardioRpeHint();
 }
 function closeCardioLogger() {
+  editingCardioId = null;
   document.getElementById('train-cardio').style.display = 'none';
   document.getElementById('train-home').style.display = 'block';
 }
@@ -1748,7 +1780,7 @@ function saveCardioWorkout() {
   const dur = parseFloat(document.getElementById('cardio-duration').value) || 0;
   if (dur <= 0) return showToast('請輸入有效的時間（分鐘）');
   const w = {
-    id: 'c_' + Date.now(),
+    id: editingCardioId || ('c_' + Date.now()),
     kind: 'cardio',
     title: '有氧訓練',
     date: document.getElementById('cardio-date').value || todayStr(),
@@ -1761,13 +1793,25 @@ function saveCardioWorkout() {
     note: document.getElementById('cardio-note').value.trim(),
     createdAt: new Date().toISOString()
   };
-  state.workouts.push(w);
+  const isEdit = !!editingCardioId;
+  if (isEdit) {
+    const idx = state.workouts.findIndex(x => x.id === editingCardioId);
+    w.updatedAt = new Date().toISOString();
+    if (idx >= 0) {
+      w.createdAt = state.workouts[idx].createdAt || w.createdAt;
+      state.workouts[idx] = w;
+    } else {
+      state.workouts.push(w);
+    }
+  } else {
+    state.workouts.push(w);
+  }
   state.pendingSync = true;
   saveState();
   document.getElementById('cardio-note').value = '';
   closeCardioLogger();
   renderRecentSummary();
-  showToast('✅ 有氧紀錄已儲存！');
+  showToast(isEdit ? '✅ 已更新有氧紀錄！' : '✅ 有氧紀錄已儲存！');
   backgroundSyncUpload();
 }
 
@@ -1781,6 +1825,18 @@ const REFORMER_SPRINGS = [
 ];
 let pilatesFocus = '核心控制';
 let pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+let editingPilatesId = null;
+
+function parseReformerSprings(str) {
+  const s = String(str || '');
+  const out = [];
+  const rm = s.match(/(\d+)\s*紅/);
+  const rCount = rm ? Math.min(3, parseInt(rm[1], 10)) : 0;
+  for (let i = 1; i <= rCount; i++) out.push('r' + i);
+  if (s.includes('藍')) out.push('b1');
+  if (s.includes('白')) out.push('w1');
+  return out;
+}
 
 function formatReformerSprings(arr) {
   const s = Array.isArray(arr) ? arr : [];
@@ -1805,15 +1861,35 @@ function toggleReformerSpring(idx, key) {
   renderPilatesItems();
 }
 
-function openPilatesLogger() {
+function openPilatesLogger(existing) {
+  editingPilatesId = existing ? existing.id : null;
   document.getElementById('train-home').style.display = 'none';
+  document.getElementById('train-active').style.display = 'none';
+  document.getElementById('train-cardio').style.display = 'none';
   document.getElementById('train-pilates').style.display = 'block';
-  document.getElementById('pilates-date').value = todayStr();
-  if (!pilatesDraftItems.length) pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+  document.getElementById('pilates-date').value = existing ? existing.date : todayStr();
+  document.getElementById('pilates-equipment').value = existing ? (existing.equipment || 'Reformer') : 'Reformer';
+  setPilatesFocus(existing ? (existing.focus || '核心控制') : '核心控制');
+  document.getElementById('pilates-duration').value = existing && existing.durationMin ? existing.durationMin : '';
+  document.getElementById('pilates-symmetry').value = existing ? (existing.symmetry || '平衡穩定') : '平衡穩定';
+  document.getElementById('pilates-note').value = existing ? (existing.note || '') : '';
+  if (existing && Array.isArray(existing.items) && existing.items.length) {
+    pilatesDraftItems = existing.items.map(it => ({
+      name: it.name || '',
+      spring: it.spring || '',
+      springs: existing.equipment === 'Reformer' ? parseReformerSprings(it.spring) : [],
+      repsSets: it.repsSets || ''
+    }));
+  } else {
+    pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+  }
+  const btn = document.getElementById('pilates-save-btn');
+  if (btn) btn.textContent = editingPilatesId ? '✅ 儲存皮拉提斯修改' : '✅ 儲存皮拉提斯紀錄';
   renderPilatesItems();
 }
 
 function closePilatesLogger() {
+  editingPilatesId = null;
   document.getElementById('train-pilates').style.display = 'none';
   document.getElementById('train-home').style.display = 'block';
 }
@@ -2002,7 +2078,7 @@ function savePilatesWorkout() {
     .filter(it => it.name);
   if (!cleaned.length) return showToast('請至少填寫一個動作名稱');
   const w = {
-    id: 'p_' + Date.now(),
+    id: editingPilatesId || ('p_' + Date.now()),
     kind: 'pilates',
     title: '器械皮拉提斯',
     date: document.getElementById('pilates-date').value || todayStr(),
@@ -2014,7 +2090,19 @@ function savePilatesWorkout() {
     note: document.getElementById('pilates-note').value.trim(),
     createdAt: new Date().toISOString()
   };
-  state.workouts.push(w);
+  const isEdit = !!editingPilatesId;
+  if (isEdit) {
+    const idx = state.workouts.findIndex(x => x.id === editingPilatesId);
+    w.updatedAt = new Date().toISOString();
+    if (idx >= 0) {
+      w.createdAt = state.workouts[idx].createdAt || w.createdAt;
+      state.workouts[idx] = w;
+    } else {
+      state.workouts.push(w);
+    }
+  } else {
+    state.workouts.push(w);
+  }
   state.pendingSync = true;
   saveState();
   pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
@@ -2022,7 +2110,7 @@ function savePilatesWorkout() {
   document.getElementById('pilates-note').value = '';
   closePilatesLogger();
   renderRecentSummary();
-  showToast('✅ 皮拉提斯紀錄已儲存！');
+  showToast(isEdit ? '✅ 已更新皮拉提斯紀錄！' : '✅ 皮拉提斯紀錄已儲存！');
   backgroundSyncUpload();
 }
 
@@ -2293,7 +2381,8 @@ function renderHistory() {
         <div class="hist-detail">
           ${itemsHtml}
           ${w.note ? `<div style="margin-top:6px; color:var(--text-muted);">感受備註：${escapeHtml(w.note)}</div>` : ''}
-          <div style="margin-top:8px; text-align:right;">
+          <div style="margin-top:8px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn btn-sm" onclick="editWorkout('${w.id}')">✏️ 修改</button>
             <button class="btn btn-sm btn-danger" onclick="deleteWorkout('${w.id}')">刪除這筆</button>
           </div>
         </div>
@@ -2315,7 +2404,8 @@ function renderHistory() {
         <div class="hist-detail">
           ${w.calories ? `<div>消耗熱量：<strong>${w.calories} kcal</strong></div>` : ''}
           ${w.note ? `<div style="margin-top:4px;">備註：${escapeHtml(w.note)}</div>` : ''}
-          <div style="margin-top:8px; text-align:right;">
+          <div style="margin-top:8px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn btn-sm" onclick="editWorkout('${w.id}')">✏️ 修改</button>
             <button class="btn btn-sm btn-danger" onclick="deleteWorkout('${w.id}')">刪除這筆</button>
           </div>
         </div>
@@ -2342,12 +2432,32 @@ function renderHistory() {
       <div class="hist-detail">
         ${detail}
         ${w.note ? `<div style="margin-top:6px; color:var(--text-muted);">備註：${escapeHtml(w.note)}</div>` : ''}
-        <div style="margin-top:8px; text-align:right;">
+        <div style="margin-top:8px; display:flex; justify-content:flex-end; gap:8px;">
+          <button class="btn btn-sm" onclick="editWorkout('${w.id}')">✏️ 修改</button>
           <button class="btn btn-sm btn-danger" onclick="deleteWorkout('${w.id}')">刪除這筆</button>
         </div>
       </div>
     </div>`;
   }).join('');
+}
+
+function editWorkout(id) {
+  const w = state.workouts.find(x => x.id === id);
+  if (!w) return showToast('找不到這筆紀錄');
+  switchTab('train');
+  if (w.kind === 'cardio') {
+    state.activeWorkout = null;
+    openCardioLogger(w);
+  } else if (w.kind === 'pilates') {
+    state.activeWorkout = null;
+    openPilatesLogger(w);
+  } else {
+    state.activeWorkout = JSON.parse(JSON.stringify(w));
+    state.activeWorkout.editingId = w.id;
+    saveState();
+    renderTrainView();
+  }
+  showToast('已載入紀錄，修改後按儲存即可更新');
 }
 
 function deleteWorkout(id) {
