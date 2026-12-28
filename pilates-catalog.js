@@ -2429,13 +2429,31 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
-"name": "Port De Bras",
+"name": "Hip Rolls",
 "level": "初級",
 "subcat": "",
 "subs": []
 },
 {
-"name": "Hip Rolls",
+"name": "Scissors",
+"level": "初級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "Bicycle",
+"level": "初級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "Windmill",
+"level": "初級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "Lower & Lift",
 "level": "初級",
 "subcat": "",
 "subs": []
@@ -2447,49 +2465,40 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
-"name": "Breast Stroke Preps",
+"name": "Lower & Lift",
 "level": "初級",
 "subcat": "",
 "subs": []
 },
 {
-"name": "Spinal Extension",
+"name": "Leg Circles",
 "level": "初級",
-"subcat": "",
-"subs": []
-},
-{
-"name": "Rotation Prone",
-"level": "初級",
-"subcat": "",
-"subs": []
-},
-{
-"name": "Getting Onto The Barrel",
-"level": "中級",
 "subcat": "",
 "subs": []
 },
 {
 "name": "Scissors",
-"level": "中級",
+"level": "初級",
 "subcat": "",
 "subs": []
 },
 {
-"name": "Bicycle",
-"level": "中級",
+"name": "Beats",
+"level": "初級",
 "subcat": "",
 "subs": []
 },
 {
-"name": "Windmill",
-"level": "中級",
+"name": "Breast Stroke Prep",
+"level": "初級",
 "subcat": "",
-"subs": []
+"subs": [
+"1. Hands By Shoulders",
+"2. Hands By Hips"
+]
 },
 {
-"name": "Lower & Lift",
+"name": "Port De Bras",
 "level": "中級",
 "subcat": "",
 "subs": []
@@ -2507,23 +2516,19 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
+"name": "Roll Over",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
 "name": "Shoulder Bridge",
 "level": "中級",
 "subcat": "",
 "subs": []
 },
 {
-"name": "Leg Circles",
-"level": "中級",
-"subcat": "",
-"subs": [
-"1. Parallel",
-"2. Laterally Rotated",
-"3. Medially Rotated"
-]
-},
-{
-"name": "Beats",
+"name": "Corkscrew",
 "level": "中級",
 "subcat": "",
 "subs": []
@@ -2535,7 +2540,25 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
+"name": "Grasshopper",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
 "name": "Swimming",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "Spinal Extension",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "Rotation Prone",
 "level": "中級",
 "subcat": "",
 "subs": []
@@ -2547,31 +2570,13 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
-"name": "Roll Over",
-"level": "高級",
-"subcat": "",
-"subs": []
-},
-{
-"name": "Corkscrew",
-"level": "高級",
+"name": "Leg Pull Front",
+"level": "中級",
 "subcat": "",
 "subs": []
 },
 {
 "name": "Teaser Balance",
-"level": "高級",
-"subcat": "",
-"subs": []
-},
-{
-"name": "Grasshopper",
-"level": "高級",
-"subcat": "",
-"subs": []
-},
-{
-"name": "Leg Pull Front",
 "level": "高級",
 "subcat": "",
 "subs": []
@@ -2963,6 +2968,12 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
+"name": "Low Kneeling",
+"level": "初級",
+"subcat": "",
+"subs": []
+},
+{
 "name": "Bear Prep",
 "level": "初級",
 "subcat": "",
@@ -2987,7 +2998,19 @@ window.PILATES_CATALOG = {
 "subs": []
 },
 {
+"name": "Crawling",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
 "name": "Tripod",
+"level": "中級",
+"subcat": "",
+"subs": []
+},
+{
+"name": "High Kneeling (Hand-Knee-Foot)",
 "level": "中級",
 "subcat": "",
 "subs": []
