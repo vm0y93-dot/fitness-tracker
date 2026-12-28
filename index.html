@@ -1824,8 +1824,24 @@ const REFORMER_SPRINGS = [
   { key: 'w1', label: '白', color: 'white' }
 ];
 let pilatesFocus = '核心控制';
-let pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+let pilatesDraftItems = [{ name: '', level: '', spring: '', springs: [], repsSets: '' }];
 let editingPilatesId = null;
+
+function lookupPilatesLevel(equipment, fullName) {
+  const cat = (window.PILATES_CATALOG && window.PILATES_CATALOG[equipment]) || [];
+  if (!cat.length || !fullName) return '';
+  const baseName = String(fullName).split(' - ')[0].trim();
+  const exact = cat.find(x => x.name === baseName);
+  if (exact && exact.level) return exact.level;
+  const ci = cat.find(x => x.name.toLowerCase() === baseName.toLowerCase());
+  return (ci && ci.level) ? ci.level : '';
+}
+
+function pilatesLevelBadge(lv) {
+  if (!lv) return '';
+  const cls = lv === '初級' ? 'badge-green' : (lv === '中級' ? 'badge-blue' : 'badge-warn');
+  return ` <span class="badge ${cls}">${escapeHtml(lv)}</span>`;
+}
 
 function parseReformerSprings(str) {
   const s = String(str || '');
@@ -1876,12 +1892,13 @@ function openPilatesLogger(existing) {
   if (existing && Array.isArray(existing.items) && existing.items.length) {
     pilatesDraftItems = existing.items.map(it => ({
       name: it.name || '',
+      level: it.level || lookupPilatesLevel(existing.equipment, it.name),
       spring: it.spring || '',
       springs: existing.equipment === 'Reformer' ? parseReformerSprings(it.spring) : [],
       repsSets: it.repsSets || ''
     }));
   } else {
-    pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+    pilatesDraftItems = [{ name: '', level: '', spring: '', springs: [], repsSets: '' }];
   }
   const btn = document.getElementById('pilates-save-btn');
   if (btn) btn.textContent = editingPilatesId ? '✅ 儲存皮拉提斯修改' : '✅ 儲存皮拉提斯紀錄';
@@ -1938,7 +1955,7 @@ function renderPilatesItems() {
 }
 
 function addPilatesItemRow() {
-  pilatesDraftItems.push({ name: '', spring: '', springs: [], repsSets: '' });
+  pilatesDraftItems.push({ name: '', level: '', spring: '', springs: [], repsSets: '' });
   renderPilatesItems();
 }
 
@@ -2026,6 +2043,7 @@ function pickPilatesExercise(filteredIdx) {
     renderPilatesSubList();
   } else {
     pilatesDraftItems[pilatesPickerRowIdx].name = item.name;
+    pilatesDraftItems[pilatesPickerRowIdx].level = item.level || '';
     renderPilatesItems();
     closePilatesPicker();
   }
@@ -2063,18 +2081,24 @@ function confirmPilatesSubSelection() {
     ? `${pilatesSubExercise.name} - ${pilatesSubSelected.join('、')}`
     : pilatesSubExercise.name;
   pilatesDraftItems[pilatesPickerRowIdx].name = name;
+  pilatesDraftItems[pilatesPickerRowIdx].level = pilatesSubExercise.level || '';
   renderPilatesItems();
   closePilatesPicker();
 }
 
 function savePilatesWorkout() {
-  const isReformer = document.getElementById('pilates-equipment').value === 'Reformer';
+  const eqVal = document.getElementById('pilates-equipment').value;
+  const isReformer = eqVal === 'Reformer';
   const cleaned = pilatesDraftItems
-    .map(it => ({
-      name: it.name.trim(),
-      spring: isReformer ? formatReformerSprings(it.springs) : it.spring.trim(),
-      repsSets: it.repsSets.trim()
-    }))
+    .map(it => {
+      const nm = it.name.trim();
+      return {
+        name: nm,
+        level: it.level || lookupPilatesLevel(eqVal, nm),
+        spring: isReformer ? formatReformerSprings(it.springs) : it.spring.trim(),
+        repsSets: it.repsSets.trim()
+      };
+    })
     .filter(it => it.name);
   if (!cleaned.length) return showToast('請至少填寫一個動作名稱');
   const w = {
@@ -2105,7 +2129,7 @@ function savePilatesWorkout() {
   }
   state.pendingSync = true;
   saveState();
-  pilatesDraftItems = [{ name: '', spring: '', springs: [], repsSets: '' }];
+  pilatesDraftItems = [{ name: '', level: '', spring: '', springs: [], repsSets: '' }];
   document.getElementById('pilates-duration').value = '';
   document.getElementById('pilates-note').value = '';
   closePilatesLogger();
@@ -2361,12 +2385,14 @@ function renderHistory() {
 
   el.innerHTML = list.map(w => {
     if (w.kind === 'pilates') {
-      const itemsHtml = (w.items || []).map(it =>
-        `<div style="padding:3px 0;"><strong>${escapeHtml(it.name)}</strong>` +
-        (it.spring ? ` <span class="badge badge-blue">${escapeHtml(it.spring)}</span>` : '') +
-        (it.repsSets ? ` <span class="mono muted">${escapeHtml(it.repsSets)}</span>` : '') +
-        `</div>`
-      ).join('');
+      const itemsHtml = (w.items || []).map(it => {
+        const lv = it.level || lookupPilatesLevel(w.equipment, it.name);
+        return `<div style="padding:3px 0;"><strong>${escapeHtml(it.name)}</strong>` +
+          pilatesLevelBadge(lv) +
+          (it.spring ? ` <span class="badge">${escapeHtml(it.spring)}</span>` : '') +
+          (it.repsSets ? ` <span class="mono muted">${escapeHtml(it.repsSets)}</span>` : '') +
+          `</div>`;
+      }).join('');
       return `<div class="hist-item" id="hi-${w.id}">
         <div class="hist-top" onclick="document.getElementById('hi-${w.id}').classList.toggle('open')">
           <div>
@@ -2553,7 +2579,9 @@ function exportCSV() {
       rows.push([w.date,'有氧',w.cardioType,'','','','',w.rpe||'',w.durationMin,w.distanceKm||'',w.avgHr||'',w.calories||'',w.note||'']);
     } else if (w.kind === 'pilates') {
       (w.items || []).forEach(it => {
-        rows.push([w.date,'皮拉提斯',w.equipment||'',it.name,it.spring||'',it.repsSets||'','',w.focus||'',w.durationMin||'','','','',`${w.symmetry ? '['+w.symmetry+'] ' : ''}${w.note||''}`]);
+        const lv = it.level || lookupPilatesLevel(w.equipment, it.name);
+        const label = lv ? `${it.name} (${lv})` : it.name;
+        rows.push([w.date,'皮拉提斯',w.equipment||'',label,it.spring||'',it.repsSets||'','',w.focus||'',w.durationMin||'','','','',`${w.symmetry ? '['+w.symmetry+'] ' : ''}${w.note||''}`]);
       });
     } else {
       (w.exercises || []).forEach(ex => {
@@ -2610,7 +2638,8 @@ function copyAiReport() {
     } else if (w.kind === 'pilates') {
       lines.push(`## ${w.date}｜器械皮拉提斯：${w.equipment || ''}（取向：${w.focus || ''}，對稱：${w.symmetry || ''}）`);
       (w.items || []).forEach(it => {
-        lines.push(`- ${it.name}` + (it.spring ? `［${it.spring}］` : '') + (it.repsSets ? ` ${it.repsSets}` : ''));
+        const lv = it.level || lookupPilatesLevel(w.equipment, it.name);
+        lines.push(`- ${it.name}` + (lv ? `（${lv}）` : '') + (it.spring ? `［${it.spring}］` : '') + (it.repsSets ? ` ${it.repsSets}` : ''));
       });
       if (w.note) lines.push(`- 感受備註：${w.note}`);
     } else {
