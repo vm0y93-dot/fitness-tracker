@@ -1118,6 +1118,22 @@
   </button>
 </nav>
 
+<!-- Bench Angle Picker Bottom Sheet -->
+<div class="sheet-backdrop" id="bench-sheet" onclick="if(event.target===this) closeBenchSheet()">
+  <div class="sheet" role="dialog" aria-label="選擇椅子角度">
+    <div class="sheet-title">
+      <span id="bench-sheet-title">選擇椅子／椅背角度</span>
+      <button class="btn btn-sm btn-ghost" onclick="closeBenchSheet()">關閉</button>
+    </div>
+    <div id="bench-sheet-options"></div>
+    <div style="display:flex; gap:8px; margin-top:8px;">
+      <input type="text" id="bench-custom-input" placeholder="自訂角度或格數（例：35°、第3格）" />
+      <button type="button" class="btn btn-primary" style="white-space:nowrap;" onclick="applyCustomBenchAngle()">套用</button>
+    </div>
+    <button class="btn btn-block" style="margin-top:8px;" onclick="selectBenchAngle('')">清除椅背角度</button>
+  </div>
+</div>
+
 <!-- RPE Picker Bottom Sheet -->
 <div class="sheet-backdrop" id="rpe-sheet" onclick="if(event.target===this) closeRpeSheet()">
   <div class="sheet" role="dialog" aria-label="選擇 RPE 自覺費力程度">
@@ -1175,7 +1191,7 @@ const DEFAULT_TEMPLATES = {
       { name: '高腳杯深蹲', muscle: '下肢前側', weightLb: 20, reps: 10, sets: 3, note: '' },
       { name: '雙臂啞鈴划船', muscle: '背部', weightLb: 15, reps: 8, sets: 3, note: '' },
       { name: 'RDL', muscle: '下肢後側', weightLb: 15, reps: 8, sets: 3, note: '' },
-      { name: '啞鈴平板臥推', muscle: '胸部', weightLb: 15, reps: 10, sets: 3, note: '' }
+      { name: '啞鈴平板臥推', muscle: '胸部', weightLb: 15, reps: 10, sets: 3, note: '', useBench: true, benchAngle: '0°' }
     ]
   },
   day2: {
@@ -1183,10 +1199,10 @@ const DEFAULT_TEMPLATES = {
     name: 'B',
     exercises: [
       { name: '保加利亞分腿蹲', muscle: '下肢前側', weightLb: 15, reps: 9, sets: 3, note: '單側' },
-      { name: '坐姿啞鈴肩推', muscle: '肩部', weightLb: 10, reps: 8, sets: 3, note: '' },
-      { name: '上斜重訓椅側躺啞鈴側平舉', muscle: '肩部', weightLb: 10, reps: 8, sets: 3, note: '單側' },
-      { name: '重訓椅啞鈴臀腿', muscle: '臀部', weightLb: 20, reps: 10, sets: 3, note: '' },
-      { name: '胸部支撐雙手寬划船', muscle: '背部', weightLb: 15, reps: 10, sets: 3, note: '' }
+      { name: '坐姿啞鈴肩推', muscle: '肩部', weightLb: 10, reps: 8, sets: 3, note: '', useBench: true, benchAngle: '' },
+      { name: '上斜重訓椅側躺啞鈴側平舉', muscle: '肩部', weightLb: 10, reps: 8, sets: 3, note: '單側', useBench: true, benchAngle: '' },
+      { name: '重訓椅啞鈴臀腿', muscle: '臀部', weightLb: 20, reps: 10, sets: 3, note: '', useBench: true, benchAngle: '' },
+      { name: '胸部支撐雙手寬划船', muscle: '背部', weightLb: 15, reps: 10, sets: 3, note: '', useBench: true, benchAngle: '' }
     ]
   }
 };
@@ -1304,7 +1320,7 @@ function getLastExerciseRecord(exName) {
     const found = (w.exercises || []).find(e => e.name === exName && e.sets.some(s => s.done));
     if (found) {
       const doneSets = found.sets.filter(s => s.done);
-      return { date: w.date, sets: doneSets };
+      return { date: w.date, sets: doneSets, benchAngle: found.benchAngle || '' };
     }
   }
   return null;
@@ -1421,6 +1437,8 @@ function startTemplate(tplId) {
       name: ex.name,
       muscle: ex.muscle || '其他',
       note: ex.note || '',
+      useBench: !!ex.useBench,
+      benchAngle: (last && last.benchAngle) ? last.benchAngle : (ex.benchAngle || ''),
       sets
     };
   });
@@ -1477,8 +1495,12 @@ function renderActiveWorkout() {
   wrap.innerHTML = w.exercises.map((ex, exIdx) => {
     const last = getLastExerciseRecord(ex.name);
     const lastTxt = last
-      ? `上次 ${last.date}: ` + last.sets.map(s => `${fmtNum(toDisplayWeight(s.weightLb))}×${s.reps}`).join(' / ')
+      ? `上次 ${last.date}: ` + last.sets.map(s => `${fmtNum(toDisplayWeight(s.weightLb))}×${s.reps}`).join(' / ') + (last.benchAngle ? ` (椅 ${last.benchAngle})` : '')
       : '尚無歷史紀錄';
+    const showBenchHeader = needsBenchAngle(ex);
+    const benchBadgeHtml = showBenchHeader
+      ? `<button type="button" class="badge ${ex.benchAngle ? 'badge-warn' : ''}" style="border:1px solid ${ex.benchAngle ? '#fcd34d' : 'var(--border)'}; cursor:pointer;" onclick="openBenchSheet('active', ${exIdx})">🪑 ${ex.benchAngle ? escapeHtml(ex.benchAngle) : '選椅角'}</button>`
+      : '';
 
     const rows = ex.sets.map((s, sIdx) => {
       const rpeVal = s.rpe !== '' && s.rpe !== undefined ? Number(s.rpe) : null;
@@ -1508,6 +1530,7 @@ function renderActiveWorkout() {
           <div class="ex-name">${escapeHtml(ex.name)} ${ex.note ? `<span class="badge badge-warn">${escapeHtml(ex.note)}</span>` : ''}</div>
           <div class="ex-meta">
             <span class="badge badge-blue">${escapeHtml(ex.muscle || '其他')}</span>
+            ${benchBadgeHtml}
             <span class="badge">${escapeHtml(lastTxt)}</span>
           </div>
         </div>
@@ -1525,6 +1548,7 @@ function renderActiveWorkout() {
         <button class="btn btn-sm" onclick="addSet(${exIdx})">➕ 新增一組</button>
         <button class="btn btn-sm" onclick="removeLastSet(${exIdx})">➖ 減一組</button>
         <button class="btn btn-sm" onclick="startRestTimer(90)">⏱ 休息 90s</button>
+        <button class="btn btn-sm" onclick="openBenchSheet('active', ${exIdx})">🪑 ${ex.benchAngle ? escapeHtml(ex.benchAngle) : '椅角'}</button>
       </div>
     </div>`;
   }).join('');
@@ -1582,6 +1606,7 @@ function addFreeExerciseToActive() {
     name,
     muscle,
     note: '',
+    benchAngle: (last && last.benchAngle) ? last.benchAngle : '',
     sets: [
       { weightLb: wLb, reps: r, rpe: '', done: false },
       { weightLb: wLb, reps: r, rpe: '', done: false },
@@ -1663,6 +1688,77 @@ function detectNewPRs(newW) {
     }
   });
   return prs;
+}
+
+/* ---------- Bench Angle Picker ---------- */
+const BENCH_ANGLE_OPTIONS = [
+  { val: '0°', title: '平板（Flat）', desc: '椅背完全放平，如平板臥推、重訓椅臀腿' },
+  { val: '15°', title: '微上斜', desc: '最低一格微斜角度' },
+  { val: '30°', title: '低上斜', desc: '常見上斜臥推／胸部支撐划船角度' },
+  { val: '45°', title: '中上斜', desc: '常見側躺側平舉／划船／上斜彎舉角度' },
+  { val: '60°', title: '高上斜', desc: '偏挺直的支撐角度' },
+  { val: '75°', title: '近垂直', desc: '坐姿啞鈴肩推最常用的保護角度' },
+  { val: '90°', title: '垂直（Upright）', desc: '椅背完全立直' },
+  { val: '-15°', title: '下斜（Decline）', desc: '頭部低於臀部' }
+];
+const BENCH_NAME_KEYWORDS = ['椅', '臥推', '肩推', '胸部支撐'];
+let benchTarget = { mode: 'active', idx: -1 };
+
+function needsBenchAngle(ex) {
+  if (!ex) return false;
+  if (ex.useBench || ex.benchAngle) return true;
+  const nm = String(ex.name || '');
+  return BENCH_NAME_KEYWORDS.some(k => nm.includes(k));
+}
+
+function openBenchSheet(mode, idx) {
+  benchTarget = { mode, idx };
+  const targetEx = mode === 'template'
+    ? (state.templates[editingTemplateId] && state.templates[editingTemplateId].exercises[idx])
+    : (state.activeWorkout && state.activeWorkout.exercises[idx]);
+  if (!targetEx) return;
+  const curVal = targetEx.benchAngle || '';
+  document.getElementById('bench-sheet-title').textContent = `🪑 ${targetEx.name} — 椅背角度`;
+  document.getElementById('bench-sheet-options').innerHTML = BENCH_ANGLE_OPTIONS.map(o => `
+    <button type="button" class="rpe-option ${curVal === o.val ? 'active' : ''}"
+      onclick="selectBenchAngle('${o.val}')">
+      <span class="rpe-score" style="min-width:52px;">${o.val}</span>
+      <span class="rpe-desc"><strong>${o.title}</strong><span>${o.desc}</span></span>
+    </button>
+  `).join('');
+  document.getElementById('bench-custom-input').value = BENCH_ANGLE_OPTIONS.some(o => o.val === curVal) ? '' : curVal;
+  document.getElementById('bench-sheet').classList.add('show');
+}
+
+function selectBenchAngle(val) {
+  const clean = String(val || '').trim();
+  if (benchTarget.mode === 'template') {
+    const ex = state.templates[editingTemplateId] && state.templates[editingTemplateId].exercises[benchTarget.idx];
+    if (ex) {
+      ex.benchAngle = clean;
+      if (clean) ex.useBench = true;
+      saveState();
+      renderTemplateEditor();
+    }
+  } else if (state.activeWorkout && state.activeWorkout.exercises[benchTarget.idx]) {
+    const ex = state.activeWorkout.exercises[benchTarget.idx];
+    ex.benchAngle = clean;
+    if (clean) ex.useBench = true;
+    saveState();
+    renderActiveWorkout();
+  }
+  closeBenchSheet();
+}
+
+function applyCustomBenchAngle() {
+  const raw = (document.getElementById('bench-custom-input').value || '').trim();
+  if (!raw) return showToast('請輸入角度或格數');
+  const formatted = /^\-?\d+(\.\d+)?$/.test(raw) ? `${raw}°` : raw;
+  selectBenchAngle(formatted);
+}
+
+function closeBenchSheet() {
+  document.getElementById('bench-sheet').classList.remove('show');
 }
 
 /* ---------- RPE Picker & Reference ---------- */
@@ -2443,7 +2539,8 @@ function renderHistory() {
     const exCount = (w.exercises || []).length;
     const detail = (w.exercises || []).map(ex => {
       const sTxt = ex.sets.filter(s => s.done).map(s => `${fmtNum(toDisplayWeight(s.weightLb))}×${s.reps}${s.rpe ? `@${s.rpe}` : ''}`).join(', ');
-      return `<div style="padding:3px 0;"><strong>${escapeHtml(ex.name)}</strong>：<span class="mono">${sTxt || '未完成'}</span></div>`;
+      const bTag = ex.benchAngle ? ` <span class="badge badge-warn">🪑 ${escapeHtml(ex.benchAngle)}</span>` : '';
+      return `<div style="padding:3px 0;"><strong>${escapeHtml(ex.name)}</strong>${bTag}：<span class="mono">${sTxt || '未完成'}</span></div>`;
     }).join('');
     return `<div class="hist-item" id="hi-${w.id}">
       <div class="hist-top" onclick="document.getElementById('hi-${w.id}').classList.toggle('open')">
@@ -2536,7 +2633,7 @@ function renderTemplateEditor() {
             onchange="updateTplEx(${i}, 'sets', parseInt(this.value,10)||1)" />
         </div>
       </div>
-      <div class="form-grid" style="margin-bottom:0;">
+      <div class="form-grid" style="margin-bottom:6px;">
         <select onchange="updateTplEx(${i}, 'muscle', this.value)">
           ${['下肢前側','下肢後側','臀部','背部','胸部','肩部','手臂','核心'].map(m =>
             `<option value="${m}" ${ex.muscle === m ? 'selected' : ''}>${m}</option>`).join('')}
@@ -2544,6 +2641,9 @@ function renderTemplateEditor() {
         <input type="text" placeholder="備註（例：單側）" value="${escapeHtml(ex.note || '')}"
           onchange="updateTplEx(${i}, 'note', this.value)" />
       </div>
+      <button type="button" class="btn btn-sm btn-block" onclick="openBenchSheet('template', ${i})">
+        🪑 預設椅背角度：${ex.benchAngle ? escapeHtml(ex.benchAngle) : '未設定（點此選擇）'}
+      </button>
     </div>
   `).join('');
 }
@@ -2574,20 +2674,20 @@ function resetTemplates() {
 
 /* ---------- EXPORT / AI REPORT / GAS SYNC ---------- */
 function exportCSV() {
-  const rows = [['日期','類型','課表/項目/器材','動作','組數/彈簧','重量(lb)/次數組數','次數','RPE/取向','有氧/皮拉提斯分鐘','距離(km)','均心率','熱量(kcal)','備註']];
+  const rows = [['日期','類型','課表/項目/器材','動作','組數/彈簧','重量(lb)/次數組數','次數','RPE/取向','有氧/皮拉提斯分鐘','距離(km)','均心率','熱量(kcal)','備註','椅背角度']];
   state.workouts.sort((a, b) => a.date.localeCompare(b.date)).forEach(w => {
     if (w.kind === 'cardio') {
-      rows.push([w.date,'有氧',w.cardioType,'','','','',w.rpe||'',w.durationMin,w.distanceKm||'',w.avgHr||'',w.calories||'',w.note||'']);
+      rows.push([w.date,'有氧',w.cardioType,'','','','',w.rpe||'',w.durationMin,w.distanceKm||'',w.avgHr||'',w.calories||'',w.note||'','']);
     } else if (w.kind === 'pilates') {
       (w.items || []).forEach(it => {
         const lv = it.level || lookupPilatesLevel(w.equipment, it.name);
         const label = lv ? `${it.name} (${lv})` : it.name;
-        rows.push([w.date,'皮拉提斯',w.equipment||'',label,it.spring||'',it.repsSets||'','',w.focus||'',w.durationMin||'','','','',`${w.symmetry ? '['+w.symmetry+'] ' : ''}${w.note||''}`]);
+        rows.push([w.date,'皮拉提斯',w.equipment||'',label,it.spring||'',it.repsSets||'','',w.focus||'',w.durationMin||'','','','',`${w.symmetry ? '['+w.symmetry+'] ' : ''}${w.note||''}`,'']);
       });
     } else {
       (w.exercises || []).forEach(ex => {
         ex.sets.filter(s => s.done).forEach((s, idx) => {
-          rows.push([w.date,'重訓',w.title,ex.name,idx+1,s.weightLb,s.reps,s.rpe||'','','','','',w.note||'']);
+          rows.push([w.date,'重訓',w.title,ex.name,idx+1,s.weightLb,s.reps,s.rpe||'','','','','',w.note||'',ex.benchAngle||'']);
         });
       });
     }
@@ -2647,7 +2747,8 @@ function copyAiReport() {
       lines.push(`## ${w.date}｜${w.title}（總訓練量 ${fmtNum(toDisplayWeight(calcWorkoutVolumeLb(w)), 0)} ${unitLabel()}）`);
       (w.exercises || []).forEach(ex => {
         const sTxt = ex.sets.filter(s => s.done).map(s => `${fmtNum(toDisplayWeight(s.weightLb))}${unitLabel()}×${s.reps}`).join(' / ');
-        lines.push(`- ${ex.name}：${sTxt}`);
+        const bTag = ex.benchAngle ? `［椅背 ${ex.benchAngle}］` : '';
+        lines.push(`- ${ex.name}${bTag}：${sTxt}`);
       });
       if (w.note) lines.push(`- 備註：${w.note}`);
     }

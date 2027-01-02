@@ -55,7 +55,7 @@ function doPost(e) {
     const rows = [[
       '日期', '類型', '課表 / 項目', '動作名稱', '肌群', '組序',
       '重量 (lb)', '次數', 'RPE', '訓練量 (lb)',
-      '有氧分鐘', '距離 (km)', '均心率 (bpm)', '消耗熱量 (kcal)', '備註'
+      '有氧分鐘', '距離 (km)', '均心率 (bpm)', '消耗熱量 (kcal)', '備註', '椅背角度'
     ]];
 
     workouts
@@ -66,14 +66,14 @@ function doPost(e) {
           rows.push([
             w.date, '有氧', w.cardioType || '', '', '', '',
             '', '', w.rpe || '', '',
-            w.durationMin || '', w.distanceKm || '', w.avgHr || '', w.calories || '', w.note || ''
+            w.durationMin || '', w.distanceKm || '', w.avgHr || '', w.calories || '', w.note || '', ''
           ]);
         } else if (w.kind === 'pilates') {
           (w.items || []).forEach((it, idx) => {
             rows.push([
               w.date, '皮拉提斯', w.equipment || '', it.name || '', w.focus || '', idx + 1,
               it.spring || '', it.repsSets || '', w.symmetry || '', '',
-              w.durationMin || '', '', '', '', w.note || ''
+              w.durationMin || '', '', '', '', w.note || '', ''
             ]);
           });
         } else {
@@ -84,7 +84,7 @@ function doPost(e) {
               rows.push([
                 w.date, '重訓', w.title || '', ex.name || '', ex.muscle || '', idx + 1,
                 wt, reps, s.rpe || '', wt * reps,
-                '', '', '', '', w.note || ''
+                '', '', '', '', w.note || '', ex.benchAngle || ''
               ]);
             });
           });
